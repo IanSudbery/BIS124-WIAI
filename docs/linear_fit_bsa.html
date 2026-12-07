@@ -220,7 +220,6 @@
 </header>
 
 <div class="container">
-  <!-- Sidebar Controls -->
   <aside class="panel">
     <p class="sidebar-intro">Move sliders to learn the pattern between BSA concentration and absorbance.</p>
 
@@ -245,8 +244,8 @@
     </div>
 
     <div class="btn-row">
-      <button id="predictBtn" class="btn-primary">Predict!</button>
-      <button id="resetBtn" class="btn-secondary">Reset</button>
+      <button id="predictBtn" type="button" class="btn-primary">Predict!</button>
+      <button id="resetBtn" type="button" class="btn-secondary">Reset</button>
     </div>
 
     <div class="csv-loader">
@@ -255,17 +254,18 @@
     </div>
   </aside>
 
-  <!-- Main Visualization & Prediction -->
   <main class="main-stack">
     <div class="panel">
       <div class="card-header">
         <span>Absorbance of standard solutions</span>
         <span class="sample-badge" id="pointCountBadge">n = 198 readings</span>
       </div>
-      <div class="canvas-wrap">
+      <div class="canvas-wrap" id="canvasWrap">
         <canvas id="plotCanvas"></canvas>
       </div>
-      <div class="card-footer" id="errorText"></div>
+      <div class="card-footer" id="errorText">
+        Script inactive: if pasted into a VLE page editor, upload this .html file directly instead so &lt;script&gt; tags are preserved.
+      </div>
     </div>
 
     <div class="value-box">
@@ -276,234 +276,307 @@
 </div>
 
 <script>
-  // Deterministic PRNG (matches reproducible jitter and class scatter)
-  function createPRNG(seed) {
-    let s = seed >>> 0;
-    return function randNorm() {
-      s = (s * 1664525 + 1013904223) >>> 0;
-      const u1 = Math.max(s / 4294967296, 1e-7);
-      s = (s * 1664525 + 1013904223) >>> 0;
-      const u2 = s / 4294967296;
-      return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
-    };
-  }
-
-  // Generate 198 class spectrophotometry readings (18 lab groups x 11 BSA standards)
-  function generateClassStandards() {
-    const randNorm = createPRNG(42);
-    const concentrations = [0, 0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9.5];
-    const groupsPerConc = 18;
-    const trueSlope = 0.052;
-    const trueIntercept = 0.022;
-    const points = [];
-
-    for (const conc of concentrations) {
-      for (let g = 0; g < groupsPerConc; g++) {
-        // Horizontal jitter matching R: as.numeric(sample) + rnorm(n(), 0.1, 0.1)
-        const xJittered = Math.max(0, Math.min(10, conc + 0.1 + 0.1 * randNorm()));
-        // Absorbance noise (proportional slight pipetting scatter + baseline noise)
-        const noiseSD = 0.011 + 0.0014 * conc;
-        const yObs = Math.max(0, Math.min(0.6, trueSlope * conc + trueIntercept + noiseSD * randNorm()));
-        points.push({ x: xJittered, y: yObs });
-      }
+(function () {
+  function initApp() {
+    function createPRNG(seed) {
+      let s = seed >>> 0;
+      return function randNorm() {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        const u1 = Math.max(s / 4294967296, 1e-7);
+        s = (s * 1664525 + 1013904223) >>> 0;
+        const u2 = s / 4294967296;
+        return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+      };
     }
-    return points;
-  }
 
-  let standardData = generateClassStandards();
-  let sampleAAbs = 0.312; // Mean absorbance of unknown Sample A
-
-  // State
-  let m = 0;
-  let c = 0;
-  let showPrediction = false;
-
-  // Elements
-  const mSlider         = document.getElementById("mSlider");
-  const mNum            = document.getElementById("mNum");
-  const cSlider         = document.getElementById("cSlider");
-  const cNum            = document.getElementById("cNum");
-  const predictBtn      = document.getElementById("predictBtn");
-  const resetBtn        = document.getElementById("resetBtn");
-  const csvFile         = document.getElementById("csvFile");
-  const pointCountBadge = document.getElementById("pointCountBadge");
-  const errorText       = document.getElementById("errorText");
-  const predictionValue = document.getElementById("predictionValue");
-  const canvas          = document.getElementById("plotCanvas");
-  const ctx             = canvas.getContext("2d");
-
-  // Sync slider and numeric inputs
-  function bindControl(slider, numInput, setter) {
-    slider.addEventListener("input", () => {
-      const val = parseFloat(slider.value);
-      if (!isNaN(val)) {
-        numInput.value = val;
-        setter(val);
-        updateView();
-      }
-    });
-    numInput.addEventListener("input", () => {
-      const val = parseFloat(numInput.value);
-      if (!isNaN(val)) {
-        slider.value = val;
-        setter(val);
-        updateView();
-      }
-    });
-  }
-
-  bindControl(mSlider, mNum, (val) => { m = val; });
-  bindControl(cSlider, cNum, (val) => { c = val; });
-
-  predictBtn.addEventListener("click", () => {
-    showPrediction = true;
-    updateView();
-  });
-
-  resetBtn.addEventListener("click", () => {
-    m = 0;
-    c = 0;
-    showPrediction = false;
-    mSlider.value = mNum.value = 0;
-    cSlider.value = cNum.value = 0;
-    updateView();
-  });
-
-  // Optional wide-format CSV loader matching ClassSpectrophotometryData.csv
-  csvFile.addEventListener("change", (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = (evt) => {
-      const lines = evt.target.result.trim().split(/\r?\n/);
-      if (lines.length < 2) return;
-      const headers = lines[0].split(",").map(h => h.replace(/^"|"$/g, "").replace(/^X/, "").trim());
-      const newStandards = [];
-      const sampleAVals = [];
+    function generateClassStandards() {
       const randNorm = createPRNG(42);
+      const concentrations = [0, 0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9.5];
+      const groupsPerConc = 18;
+      const trueSlope = 0.052;
+      const trueIntercept = 0.022;
+      const points = [];
 
-      for (let r = 1; r < lines.length; r++) {
-        const cols = lines[r].split(",");
-        headers.forEach((colName, idx) => {
-          const val = parseFloat(cols[idx]);
-          if (isNaN(val)) return;
-          if (colName === "A") {
-            sampleAVals.push(val);
-          } else if (colName !== "B") {
-            const conc = parseFloat(colName);
-            if (!isNaN(conc)) {
-              newStandards.push({ x: conc + 0.1 + 0.1 * randNorm(), y: val });
+      for (let cIdx = 0; cIdx < concentrations.length; cIdx++) {
+        const conc = concentrations[cIdx];
+        for (let g = 0; g < groupsPerConc; g++) {
+          const xJittered = Math.max(0, Math.min(10, conc + 0.1 + 0.1 * randNorm()));
+          const noiseSD = 0.011 + 0.0014 * conc;
+          const yObs = Math.max(0, Math.min(0.6, trueSlope * conc + trueIntercept + noiseSD * randNorm()));
+          points.push({ x: xJittered, y: yObs });
+        }
+      }
+      return points;
+    }
+
+    let standardData = generateClassStandards();
+    let sampleAAbs = 0.312;
+    let m = 0;
+    let c = 0;
+    let showPrediction = false;
+
+    const mSlider         = document.getElementById("mSlider");
+    const mNum            = document.getElementById("mNum");
+    const cSlider         = document.getElementById("cSlider");
+    const cNum            = document.getElementById("cNum");
+    const predictBtn      = document.getElementById("predictBtn");
+    const resetBtn        = document.getElementById("resetBtn");
+    const csvFile         = document.getElementById("csvFile");
+    const pointCountBadge = document.getElementById("pointCountBadge");
+    const errorText       = document.getElementById("errorText");
+    const predictionValue = document.getElementById("predictionValue");
+    const canvasWrap      = document.getElementById("canvasWrap");
+    const canvas          = document.getElementById("plotCanvas");
+
+    if (!canvas || !mSlider || !mNum || !cSlider || !cNum) return;
+    const ctx = canvas.getContext("2d");
+
+    function bindControl(slider, numInput, setter) {
+      slider.addEventListener("input", function () {
+        const val = parseFloat(slider.value);
+        if (!isNaN(val)) {
+          numInput.value = val;
+          setter(val);
+          updateView();
+        }
+      });
+      numInput.addEventListener("input", function () {
+        const val = parseFloat(numInput.value);
+        if (!isNaN(val)) {
+          slider.value = val;
+          setter(val);
+          updateView();
+        }
+      });
+    }
+
+    bindControl(mSlider, mNum, function (val) { m = val; });
+    bindControl(cSlider, cNum, function (val) { c = val; });
+
+    predictBtn.addEventListener("click", function () {
+      showPrediction = true;
+      updateView();
+    });
+
+    resetBtn.addEventListener("click", function () {
+      m = 0;
+      c = 0;
+      showPrediction = false;
+      mSlider.value = "0";
+      mNum.value = "0";
+      cSlider.value = "0";
+      cNum.value = "0";
+      updateView();
+    });
+
+    csvFile.addEventListener("change", function (e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function (evt) {
+        const lines = evt.target.result.trim().split(/\r?\n/);
+        if (lines.length < 2) return;
+        const headers = lines[0].split(",").map(function (h) {
+          return h.replace(/^"|"$/g, "").replace(/^X/, "").trim();
+        });
+        const newStandards = [];
+        const sampleAVals = [];
+        const randNorm = createPRNG(42);
+
+        for (let r = 1; r < lines.length; r++) {
+          const cols = lines[r].split(",");
+          for (let idx = 0; idx < headers.length; idx++) {
+            const colName = headers[idx];
+            const val = parseFloat(cols[idx]);
+            if (isNaN(val)) continue;
+            if (colName === "A") {
+              sampleAVals.push(val);
+            } else if (colName !== "B") {
+              const conc = parseFloat(colName);
+              if (!isNaN(conc)) {
+                newStandards.push({ x: conc + 0.1 + 0.1 * randNorm(), y: val });
+              }
             }
           }
-        });
-      }
-
-      if (newStandards.length > 0) {
-        standardData = newStandards;
-        pointCountBadge.textContent = `n = ${standardData.length} readings`;
-        if (sampleAVals.length > 0) {
-          sampleAAbs = sampleAVals.reduce((a, b) => a + b, 0) / sampleAVals.length;
         }
-        updateView();
+
+        if (newStandards.length > 0) {
+          standardData = newStandards;
+          pointCountBadge.textContent = "n = " + standardData.length + " readings";
+          if (sampleAVals.length > 0) {
+            let sum = 0;
+            for (let i = 0; i < sampleAVals.length; i++) sum += sampleAVals[i];
+            sampleAAbs = sum / sampleAVals.length;
+          }
+          updateView();
+        }
+      };
+      reader.readAsText(file);
+    });
+
+    function computeSSE() {
+      let sse = 0;
+      for (let i = 0; i < standardData.length; i++) {
+        const pt = standardData[i];
+        const diff = (m * pt.x + c) - pt.y;
+        sse += diff * diff;
       }
-    };
-    reader.readAsText(file);
-  });
-
-  function computeSSE() {
-    let sse = 0;
-    for (const pt of standardData) {
-      const diff = (m * pt.x + c) - pt.y;
-      sse += diff * diff;
+      return sse;
     }
-    return sse;
+
+    function updateView() {
+      const sse = computeSSE();
+      errorText.textContent = "Equation is y = " + m + " * x + " + c + ". Error (SSE) is " + sse.toPrecision(5);
+
+      if (!showPrediction) {
+        predictionValue.textContent = "Press 'Predict!' to predict sample A concentration";
+      } else if (m === 0) {
+        predictionValue.textContent = "Set gradient > 0 to predict";
+      } else {
+        const predConc = (sampleAAbs - c) / m;
+        predictionValue.textContent = predConc.toFixed(3) + " mg/mL";
+      }
+
+      drawPlot();
+    }
+
+    function drawPlot() {
+      const dpr = window.devicePixelRatio || 1;
+      const rect = canvasWrap.getBoundingClientRect();
+      const W = rect.width || canvasWrap.clientWidth || 700;
+      const H = rect.height || canvasWrap.clientHeight || 410;
+
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const pad = { top: 16, right: 24, bottom: 48, left: 60 };
+      const plotW = W - pad.left - pad.right;
+      const plotH = H - pad.top - pad.bottom;
+
+      const xMin = 0, xMax = 10;
+      const yMin = 0, yMax = 0.6;
+
+      function toPxX(x) { return pad.left + ((x - xMin) / (xMax - xMin)) * plotW; }
+      function toPxY(y) { return pad.top + plotH - ((y - yMin) / (yMax - yMin)) * plotH; }
+
+      ctx.clearRect(0, 0, W, H);
+
+      // Grid lines
+      ctx.strokeStyle = "#e9ecef";
+      ctx.lineWidth = 1;
+      for (let gx = 0; gx <= 10; gx += 2) {
+        const px = toPxX(gx);
+        ctx.beginPath();
+        ctx.moveTo(px, pad.top);
+        ctx.lineTo(px, pad.top + plotH);
+        ctx.stroke();
+      }
+      for (let gy = 0; gy <= 0.6001; gy += 0.1) {
+        const py = toPxY(gy);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, py);
+        ctx.lineTo(pad.left + plotW, py);
+        ctx.stroke();
+      }
+
+      // Plot border
+      ctx.strokeStyle = "#adb5bd";
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(pad.left, pad.top, plotW, plotH);
+
+      // Tick labels
+      ctx.fillStyle = "#495057";
+      ctx.font = "12px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      for (let gx = 0; gx <= 10; gx += 2) {
+        ctx.fillText(String(gx), toPxX(gx), pad.top + plotH + 6);
+      }
+
+      ctx.textAlign = "right";
+      ctx.textBaseline = "middle";
+      for (let gy = 0; gy <= 0.6001; gy += 0.1) {
+        ctx.fillText(gy.toFixed(1), pad.left - 8, toPxY(gy));
+      }
+
+      // Axis titles
+      ctx.fillStyle = "#212529";
+      ctx.font = "600 13px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Concentration of BSA", pad.left + plotW / 2, H - 14);
+
+      ctx.save();
+      ctx.translate(16, pad.top + plotH / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText("Absorbance", 0, 0);
+      ctx.restore();
+
+      // Clip to plot box
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(pad.left, pad.top, plotW, plotH);
+      ctx.clip();
+
+      // Standard data scatter points
+      ctx.fillStyle = "rgba(33, 37, 41, 0.75)";
+      for (let i = 0; i < standardData.length; i++) {
+        const pt = standardData[i];
+        ctx.beginPath();
+        ctx.arc(toPxX(pt.x), toPxY(pt.y), 3.0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Linear fit line: y = m*x + c
+      ctx.strokeStyle = "#212529";
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.moveTo(toPxX(xMin), toPxY(m * xMin + c));
+      ctx.lineTo(toPxX(xMax), toPxY(m * xMax + c));
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Prediction lines when Predict! is active
+      if (showPrediction && m !== 0) {
+        const predX = (sampleAAbs - c) / m;
+        ctx.strokeStyle = "#0d6efd";
+        ctx.lineWidth = 2;
+        ctx.setLineDash([3, 4]);
+
+        ctx.beginPath();
+        ctx.moveTo(toPxX(xMin), toPxY(sampleAAbs));
+        ctx.lineTo(toPxX(predX), toPxY(sampleAAbs));
+        ctx.stroke();
+
+        ctx.beginPath();
+        ctx.moveTo(toPxX(predX), toPxY(sampleAAbs));
+        ctx.lineTo(toPxX(predX), toPxY(yMin));
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = "#0d6efd";
+        ctx.beginPath();
+        ctx.arc(toPxX(predX), toPxY(sampleAAbs), 4.8, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
+
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(drawPlot).observe(canvasWrap);
+    }
+    window.addEventListener("resize", drawPlot);
+    updateView();
   }
 
-  function updateView() {
-    const sse = computeSSE();
-    errorText.textContent = `Equation is y = ${m} * x + ${c}. Error (SSE) is ${sse.toPrecision(5)}`;
-
-    if (!showPrediction) {
-      predictionValue.textContent = "Press 'Predict!' to predict sample A concentration";
-    } else if (m === 0) {
-      predictionValue.textContent = "Set gradient > 0 to predict";
-    } else {
-      const predConc = (sampleAAbs - c) / m;
-      predictionValue.textContent = `${predConc.toFixed(3)} mg/mL`;
-    }
-
-    drawPlot();
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initApp);
+  } else {
+    initApp();
   }
-
-  function drawPlot() {
-    const dpr = window.devicePixelRatio || 1;
-    const rect = canvas.parentElement.getBoundingClientRect();
-    canvas.width = rect.width * dpr;
-    canvas.height = rect.height * dpr;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-
-    const W = rect.width;
-    const H = rect.height;
-    const pad = { top: 16, right: 24, bottom: 48, left: 60 };
-    const plotW = W - pad.left - pad.right;
-    const plotH = H - pad.top - pad.bottom;
-
-    const xMin = 0, xMax = 10;
-    const yMin = 0, yMax = 0.6;
-
-    const toPxX = (x) => pad.left + ((x - xMin) / (xMax - xMin)) * plotW;
-    const toPxY = (y) => pad.top + plotH - ((y - yMin) / (yMax - yMin)) * plotH;
-
-    ctx.clearRect(0, 0, W, H);
-
-    // Grid lines
-    ctx.strokeStyle = "#e9ecef";
-    ctx.lineWidth = 1;
-    for (let gx = 0; gx <= 10; gx += 2) {
-      const px = toPxX(gx);
-      ctx.beginPath();
-      ctx.moveTo(px, pad.top);
-      ctx.lineTo(px, pad.top + plotH);
-      ctx.stroke();
-    }
-    for (let gy = 0; gy <= 0.6001; gy += 0.1) {
-      const py = toPxY(gy);
-      ctx.beginPath();
-      ctx.moveTo(pad.left, py);
-      ctx.lineTo(pad.left + plotW, py);
-      ctx.stroke();
-    }
-
-    // Plot border
-    ctx.strokeStyle = "#adb5bd";
-    ctx.lineWidth = 1.2;
-    ctx.strokeRect(pad.left, pad.top, plotW, plotH);
-
-    // Tick labels
-    ctx.fillStyle = "#495057";
-    ctx.font = "12px -apple-system, BlinkMacSystemFont, sans-serif";
-    ctx.textAlign = "center";
-    ctx.textBaseline = "top";
-    for (let gx = 0; gx <= 10; gx += 2) {
-      ctx.fillText(gx.toString(), toPxX(gx), pad.top + plotH + 6);
-    }
-
-    ctx.textAlign = "right";
-    ctx.textBaseline = "middle";
-    for (let gy = 0; gy <= 0.6001; gy += 0.1) {
-      ctx.fillText(gy.toFixed(1), pad.left - 8, toPxY(gy));
-    }
-
-    // Axis titles
-    ctx.fillStyle = "#212529";
-    ctx.font = "600 13px -apple-system, BlinkMacSystemFont, sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("Concentration of BSA", pad.left + plotW / 2, H - 14);
-
-    ctx.save();
-    ctx.translate(16, pad.top + plotH / 2);
-    ctx.rotate(-Math.PI / 2);
-    ctx.fillText("Absorbance", 0, 0);
-    ctx.restore();
-
-    // Clip to plot box for lines &
+})();
+</script>
+</body>
+</html>
