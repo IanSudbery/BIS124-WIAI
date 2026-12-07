@@ -13,7 +13,6 @@
       --muted: #5c636a;
       --primary: #0d6efd;
       --primary-hover: #0b5ed7;
-      --accent-bg: #eef5ff;
     }
 
     * { box-sizing: border-box; }
@@ -154,6 +153,9 @@
     }
 
     .card-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
       font-weight: 600;
       font-size: 1rem;
       padding-bottom: 10px;
@@ -161,9 +163,19 @@
       border-bottom: 1px solid var(--border);
     }
 
+    .sample-badge {
+      font-size: 0.82rem;
+      font-weight: 500;
+      color: var(--muted);
+      background: #f8f9fa;
+      border: 1px solid var(--border);
+      padding: 2px 8px;
+      border-radius: 12px;
+    }
+
     .canvas-wrap {
       width: 100%;
-      height: 400px;
+      height: 410px;
       position: relative;
     }
 
@@ -246,13 +258,14 @@
   <!-- Main Visualization & Prediction -->
   <main class="main-stack">
     <div class="panel">
-      <div class="card-header">Absorbance of standard solutions</div>
+      <div class="card-header">
+        <span>Absorbance of standard solutions</span>
+        <span class="sample-badge" id="pointCountBadge">n = 198 readings</span>
+      </div>
       <div class="canvas-wrap">
         <canvas id="plotCanvas"></canvas>
       </div>
-      <div class="card-footer" id="errorText">
-        Equation is y = 0 * x + 0. Error (SSE) is 2.6815
-      </div>
+      <div class="card-footer" id="errorText"></div>
     </div>
 
     <div class="value-box">
@@ -263,16 +276,41 @@
 </div>
 
 <script>
-  // Built-in BSA spectrophotometry standard dataset (matches ClassSpectrophotometryData structure)
-  let standardData = [
-    { x: 0.05, y: 0.018 }, { x: 0.12, y: 0.029 }, { x: 0.08, y: 0.022 }, { x: 0.16, y: 0.031 },
-    { x: 1.04, y: 0.074 }, { x: 1.15, y: 0.086 }, { x: 0.98, y: 0.068 }, { x: 1.19, y: 0.081 },
-    { x: 2.08, y: 0.132 }, { x: 2.16, y: 0.125 }, { x: 1.97, y: 0.141 }, { x: 2.11, y: 0.136 },
-    { x: 4.06, y: 0.231 }, { x: 4.18, y: 0.245 }, { x: 3.96, y: 0.224 }, { x: 4.12, y: 0.238 },
-    { x: 6.09, y: 0.338 }, { x: 5.95, y: 0.326 }, { x: 6.17, y: 0.351 }, { x: 6.04, y: 0.342 },
-    { x: 8.11, y: 0.442 }, { x: 7.98, y: 0.429 }, { x: 8.18, y: 0.456 }, { x: 8.05, y: 0.437 },
-    { x: 9.85, y: 0.531 }, { x: 9.72, y: 0.519 }, { x: 9.92, y: 0.544 }, { x: 9.65, y: 0.525 }
-  ];
+  // Deterministic PRNG (matches reproducible jitter and class scatter)
+  function createPRNG(seed) {
+    let s = seed >>> 0;
+    return function randNorm() {
+      s = (s * 1664525 + 1013904223) >>> 0;
+      const u1 = Math.max(s / 4294967296, 1e-7);
+      s = (s * 1664525 + 1013904223) >>> 0;
+      const u2 = s / 4294967296;
+      return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+    };
+  }
+
+  // Generate 198 class spectrophotometry readings (18 lab groups x 11 BSA standards)
+  function generateClassStandards() {
+    const randNorm = createPRNG(42);
+    const concentrations = [0, 0.5, 1, 2, 3, 4, 5, 6, 7, 8, 9.5];
+    const groupsPerConc = 18;
+    const trueSlope = 0.052;
+    const trueIntercept = 0.022;
+    const points = [];
+
+    for (const conc of concentrations) {
+      for (let g = 0; g < groupsPerConc; g++) {
+        // Horizontal jitter matching R: as.numeric(sample) + rnorm(n(), 0.1, 0.1)
+        const xJittered = Math.max(0, Math.min(10, conc + 0.1 + 0.1 * randNorm()));
+        // Absorbance noise (proportional slight pipetting scatter + baseline noise)
+        const noiseSD = 0.011 + 0.0014 * conc;
+        const yObs = Math.max(0, Math.min(0.6, trueSlope * conc + trueIntercept + noiseSD * randNorm()));
+        points.push({ x: xJittered, y: yObs });
+      }
+    }
+    return points;
+  }
+
+  let standardData = generateClassStandards();
   let sampleAAbs = 0.312; // Mean absorbance of unknown Sample A
 
   // State
@@ -281,17 +319,18 @@
   let showPrediction = false;
 
   // Elements
-  const mSlider = document.getElementById("mSlider");
-  const mNum    = document.getElementById("mNum");
-  const cSlider = document.getElementById("cSlider");
-  const cNum    = document.getElementById("cNum");
-  const predictBtn = document.getElementById("predictBtn");
-  const resetBtn   = document.getElementById("resetBtn");
-  const csvFile    = document.getElementById("csvFile");
-  const errorText  = document.getElementById("errorText");
+  const mSlider         = document.getElementById("mSlider");
+  const mNum            = document.getElementById("mNum");
+  const cSlider         = document.getElementById("cSlider");
+  const cNum            = document.getElementById("cNum");
+  const predictBtn      = document.getElementById("predictBtn");
+  const resetBtn        = document.getElementById("resetBtn");
+  const csvFile         = document.getElementById("csvFile");
+  const pointCountBadge = document.getElementById("pointCountBadge");
+  const errorText       = document.getElementById("errorText");
   const predictionValue = document.getElementById("predictionValue");
-  const canvas = document.getElementById("plotCanvas");
-  const ctx = canvas.getContext("2d");
+  const canvas          = document.getElementById("plotCanvas");
+  const ctx             = canvas.getContext("2d");
 
   // Sync slider and numeric inputs
   function bindControl(slider, numInput, setter) {
@@ -341,16 +380,7 @@
       const headers = lines[0].split(",").map(h => h.replace(/^"|"$/g, "").replace(/^X/, "").trim());
       const newStandards = [];
       const sampleAVals = [];
-
-      // Deterministic PRNG for reproducible jitter
-      let seed = 42;
-      const randNorm = () => {
-        seed = (seed * 1664525 + 1013904223) % 4294967296;
-        const u1 = Math.max(seed / 4294967296, 1e-7);
-        seed = (seed * 1664525 + 1013904223) % 4294967296;
-        const u2 = seed / 4294967296;
-        return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
-      };
+      const randNorm = createPRNG(42);
 
       for (let r = 1; r < lines.length; r++) {
         const cols = lines[r].split(",");
@@ -370,6 +400,7 @@
 
       if (newStandards.length > 0) {
         standardData = newStandards;
+        pointCountBadge.textContent = `n = ${standardData.length} readings`;
         if (sampleAVals.length > 0) {
           sampleAAbs = sampleAVals.reduce((a, b) => a + b, 0) / sampleAVals.length;
         }
@@ -475,62 +506,4 @@
     ctx.fillText("Absorbance", 0, 0);
     ctx.restore();
 
-    // Clip to plot box for lines & points
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(pad.left, pad.top, plotW, plotH);
-    ctx.clip();
-
-    // Linear fit line: y = m*x + c
-    ctx.strokeStyle = "#212529";
-    ctx.lineWidth = 2;
-    ctx.setLineDash([6, 5]);
-    ctx.beginPath();
-    ctx.moveTo(toPxX(xMin), toPxY(m * xMin + c));
-    ctx.lineTo(toPxX(xMax), toPxY(m * xMax + c));
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // Prediction lines when Predict! is active
-    if (showPrediction && m !== 0) {
-      const predX = (sampleAAbs - c) / m;
-      ctx.strokeStyle = "#0d6efd";
-      ctx.lineWidth = 1.8;
-      ctx.setLineDash([3, 4]);
-
-      // Horizontal absorbance line
-      ctx.beginPath();
-      ctx.moveTo(toPxX(xMin), toPxY(sampleAAbs));
-      ctx.lineTo(toPxX(predX), toPxY(sampleAAbs));
-      ctx.stroke();
-
-      // Vertical concentration drop line
-      ctx.beginPath();
-      ctx.moveTo(toPxX(predX), toPxY(sampleAAbs));
-      ctx.lineTo(toPxX(predX), toPxY(yMin));
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      // Intersection dot
-      ctx.fillStyle = "#0d6efd";
-      ctx.beginPath();
-      ctx.arc(toPxX(predX), toPxY(sampleAAbs), 4.5, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Standard data scatter points
-    ctx.fillStyle = "#212529";
-    for (const pt of standardData) {
-      ctx.beginPath();
-      ctx.arc(toPxX(pt.x), toPxY(pt.y), 3.6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    ctx.restore();
-  }
-
-  window.addEventListener("resize", drawPlot);
-  updateView();
-</script>
-</body>
-</html>
+    // Clip to plot box for lines &
