@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fitting a Non-Linear Model: Bacterial Growth &amp; Decline</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --border: #dee2e6;
+      --text: #212529;
+      --muted: #5c636a;
+      --primary: #0275d8;
+      --primary-hover: #025aa5;
+      --danger: #d9534f;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      font-weight: 600;
+    }
+
+    .container {
+      max-width: 1240px;
+      margin: 20px auto;
+      padding: 0 16px;
+      display: grid;
+      grid-template-columns: 350px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 900px) {
+      .container { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 18px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+
+    .sidebar-intro {
+      margin-top: 0;
+      font-size: 0.94rem;
+      color: var(--muted);
+    }
+
+    .control-group {
+      margin-bottom: 15px;
+    }
+
+    .control-group label {
+      display: block;
+      font-weight: 600;
+      font-size: 0.9rem;
+      margin-bottom: 5px;
+    }
+
+    .control-inputs {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+
+    input[type="number"] {
+      width: 82px;
+      padding: 5px 7px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      font-size: 0.9rem;
+      text-align: right;
+    }
+
+    hr {
+      border: 0;
+      border-top: 1px solid var(--border);
+      margin: 16px 0;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 14px;
+      font-size: 0.93rem;
+      cursor: pointer;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+
+    button {
+      padding: 9px 14px;
+      border-radius: 6px;
+      font-size: 0.94rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background 0.15s ease;
+    }
+
+    .btn-primary {
+      flex: 3;
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-primary:disabled { opacity: 0.65; cursor: not-allowed; }
+
+    .btn-secondary {
+      flex: 2;
+      background: #f8f9fa;
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .btn-secondary:hover { background: #e9ecef; }
+
+    .loss-box {
+      background: #f8f9fa;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 14px;
+      text-align: center;
+    }
+
+    .loss-box h3 {
+      margin: 0;
+      font-size: 0.95rem;
+      font-weight: 600;
+      color: var(--text);
+    }
+
+    .rmse-value {
+      font-size: 2rem;
+      font-weight: 700;
+      color: var(--danger);
+      margin: 4px 0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .status-text {
+      font-size: 0.85rem;
+      color: var(--muted);
+      min-height: 1.2em;
+    }
+
+    .main-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .canvas-wrap {
+      width: 100%;
+      height: 450px;
+      position: relative;
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .equation-box {
+      background: #fdfdfd;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px 18px;
+      font-size: 0.94rem;
+    }
+
+    .equation-display {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-family: "Times New Roman", Georgia, serif;
+      font-size: 1.2rem;
+      margin: 8px 0;
+    }
+
+    .fraction {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      vertical-align: middle;
+    }
+
+    .fraction .num {
+      border-bottom: 1px solid var(--text);
+      padding: 0 6px 2px;
+    }
+
+    .fraction .den {
+      padding: 2px 6px 0;
+    }
+
+    .hint-text {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-style: italic;
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>Fitting a Non-Linear Model: Bacterial Growth &amp; Decline</h1>
+</header>
+
+<div class="container">
+  <!-- Sidebar Controls -->
+  <aside class="panel">
+    <p class="sidebar-intro">Adjust the four parameters to minimize the <strong>Loss (RMSE)</strong>.</p>
+
+    <div class="control-group">
+      <label for="KSlider">Potential Capacity (K):</label>
+      <div class="control-inputs">
+        <input id="KSlider" type="range" min="20" max="250" step="0.5" value="80" />
+        <input id="KNum" type="number" min="20" max="250" step="0.5" value="80" />
+      </div>
+    </div>
+
+    <div class="control-group">
+      <label for="rSlider">Growth Rate (r):</label>
+      <div class="control-inputs">
+        <input id="rSlider" type="range" min="0.05" max="1.5" step="0.01" value="0.25" />
+        <input id="rNum" type="number" min="0.05" max="1.5" step="0.01" value="0.25" />
+      </div>
+    </div>
+
+    <div class="control-group">
+      <label for="t0Slider">Growth Midpoint (t<sub>0</sub>):</label>
+      <div class="control-inputs">
+        <input id="t0Slider" type="range" min="0" max="30" step="0.1" value="15" />
+        <input id="t0Num" type="number" min="0" max="30" step="0.1" value="15" />
+      </div>
+    </div>
+
+    <div class="control-group">
+      <label for="dSlider">Death Rate (d):</label>
+      <div class="control-inputs">
+        <input id="dSlider" type="range" min="0" max="0.15" step="0.001" value="0.01" />
+        <input id="dNum" type="number" min="0" max="0.15" step="0.001" value="0.01" />
+      </div>
+    </div>
+
+    <hr />
+
+    <label class="checkbox-row">
+      <input id="showResiduals" type="checkbox" checked />
+      <span>Show residuals (errors)</span>
+    </label>
+
+    <div class="btn-row">
+      <button id="autoFitBtn" class="btn-primary">&#9654; Auto-Fit Model</button>
+      <button id="resetBtn" class="btn-secondary">&#8634; Reset</button>
+    </div>
+
+    <div class="loss-box">
+      <h3>Current Loss (RMSE)</h3>
+      <div class="rmse-value" id="rmseText">33.24</div>
+      <div class="status-text" id="statusText">Manual mode: adjust sliders to reduce loss.</div>
+    </div>
+  </aside>
+
+  <!-- Main Plot & Equation -->
+  <main class="main-stack">
+    <div class="panel">
+      <div class="canvas-wrap">
+        <canvas id="growthCanvas"></canvas>
+      </div>
+    </div>
+
+    <div class="equation-box">
+      <strong>Model Equation:</strong>
+      <div class="equation-display">
+        <span><i>N</i>(<i>t</i>) =</span>
+        <span class="fraction">
+          <span class="num"><i>K</i></span>
+          <span class="den">1 + <i>e</i><sup>&minus;<i>r</i>(<i>t</i> &minus; <i>t</i><sub>0</sub>)</sup></span>
+        </span>
+        <span>&middot; <i>e</i><sup>&minus;<i>d</i> &middot; <i>t</i></sup></span>
+      </div>
+      <p class="hint-text">
+        Notice how changing one parameter affects the others. Try to minimize the RMSE manually, then click 'Auto-Fit Model' to watch the optimizer solve all four simultaneously.
+      </p>
+    </div>
+  </main>
+</div>
+
+<script>
+  // ---------------------------------------------------------------------------
+  // 1. Model & Synthetic Bacterial Batch Culture Dataset
+  // ---------------------------------------------------------------------------
+  function growthDeathPred(t, K, r, t0, d) {
+    return (K / (1 + Math.exp(-r * (t - t0)))) * Math.exp(-d * t);
+  }
+
+  // Deterministic dataset (True parameters: K = 145, r = 0.55, t0 = 10.5, d = 0.035)
+  const bioData = (() => {
+    const noise = [
+       5.21, -2.14,  1.38,  2.41,  1.54, -0.40,  5.74, -0.36,  7.67, -0.24,
+       4.96,  8.69, -5.28, -1.06, -0.51,  2.42, -1.08, -10.09, -9.27,  5.02,
+      -1.16, -6.77, -0.65,  4.62,  7.20, -1.64, -0.98, -6.70,  1.75, -2.43,
+       1.73,  2.68, -3.96
+    ];
+    const pts = [];
+    for (let i = 0; i <= 32; i++) {
+      const t = i * 1.5;
+      const yTrue = growthDeathPred(t, 145, 0.55, 10.5, 0.035);
+      pts.push({ t, y: Math.max(0, yTrue + noise[i]) });
+    }
+    return pts;
+  })();
+
+  function calcRMSE(K, r, t0, d) {
+    let sumSq = 0;
+    for (const pt of bioData) {
+      const diff = pt.y - growthDeathPred(pt.t, K, r, t0, d);
+      sumSq += diff * diff;
+    }
+    return Math.sqrt(sumSq / bioData.length);
+  }
+
+  // ---------------------------------------------------------------------------
+  // 2. Scaled Levenberg-Marquardt (Damped Gauss-Newton) Optimizer
+  // ---------------------------------------------------------------------------
+  function solveLinear4x4(A, b) {
+    const n = 4;
+    const M = A.map((row, i) => [...row, b[i]]);
+
+    for (let col = 0; col < n; col++) {
+      let maxRow = col;
+      for (let row = col + 1; row < n; row++) {
+        if (Math.abs(M[row][col]) > Math.abs(M[maxRow][col])) maxRow = row;
+      }
+      [M[col], M[maxRow]] = [M[maxRow], M[col]];
+      if (Math.abs(M[col][col]) < 1e-12) return [0, 0, 0, 0];
+
+      for (let row = col + 1; row < n; row++) {
+        const factor = M[row][col] / M[col][col];
+        for (let k = col; k <= n; k++) {
+          M[row][k] -= factor * M[col][k];
+        }
+      }
+    }
+
+    const x = new Array(n).fill(0);
+    for (let i = n - 1; i >= 0; i--) {
+      let sum = M[i][n];
+      for (let j = i + 1; j < n; j++) sum -= M[i][j] * x[j];
+      x[i] = sum / M[i][i];
+    }
+    return x;
+  }
+
+  function computeFitPath(startK, startR, startT0, startD, maxIter = 30) {
+    let theta = [startK, startR, startT0, startD];
+    let lambda = 1.0;
+    let currentRMSE = calcRMSE(...theta);
+
+    const path = [{ iter: 0, K: theta[0], r: theta[1], t0: theta[2], d: theta[3], rmse: currentRMSE }];
+
+    for (let iter = 0; iter < maxIter; iter++) {
+      const [K, r, t0, d] = theta;
+      const JtJ = Array.from({ length: 4 }, () => [0, 0, 0, 0]);
+      const Jtr = [0, 0, 0, 0];
+
+      for (const pt of bioData) {
+        const t = pt.t;
+        const z = Math.exp(-r * (t - t0));
+        const D = 1 + z;
+        const E = Math.exp(-d * t);
+        const yHat = (K / D) * E;
+        const res = pt.y - yHat;
+
+        const Jrow = [
+          E / D,
+          (K * E * (t - t0) * z) / (D * D),
+          -(K * E * r * z) / (D * D),
+          -t * yHat
+        ];
+
+        for (let a = 0; a < 4; a++) {
+          Jtr[a] += Jrow[a] * res;
+          for (let b = 0; b < 4; b++) {
+            JtJ[a][b] += Jrow[a] * Jrow[b];
+          }
+        }
+      }
+
+      const A = JtJ.map((row, idx) =>
+        row.map((val, jdx) => idx === jdx ? val + lambda * Math.max(JtJ[idx][idx], 1e-6) : val)
+      );
+
+      const step = solveLinear4x4(A, Jtr);
+      const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
+      const cand = [
+        clamp(theta[0] + step[0], 20, 250),
+        clamp(theta[1] + step[1], 0.05, 1.5),
+        clamp(theta[2] + step[2], 0, 30),
+        clamp(theta[3] + step[3], 0, 0.15)
+      ];
+
+      const candRMSE = calcRMSE(...cand);
+      if (candRMSE < currentRMSE) {
+        const improvement = currentRMSE - candRMSE;
+        theta = cand;
+        currentRMSE = candRMSE;
+        lambda = Math.max(lambda * 0.5, 1e-4);
+        path.push({
+          iter: path.length,
+          K: theta[0],
+          r: theta[1],
+          t0: theta[2],
+          d: theta[3],
+          rmse: currentRMSE
+        });
+        if (improvement < 1e-4) break;
+      } else {
+        lambda *= 5;
+        if (lambda > 1e6) break;
+      }
+    }
+    return path;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 3. UI State & Rendering
+  // ---------------------------------------------------------------------------
+  const state = { K: 80, r: 0.25, t0: 15, d: 0.01 };
+  let animTimer = null;
+
+  const controls = {
+    K:  { slider: document.getElementById("KSlider"),  num: document.getElementById("KNum"),  decimals: 2 },
+    r:  { slider: document.getElementById("rSlider"),  num: document.getElementById("rNum"),  decimals: 3 },
+    t0: { slider: document.getElementById("t0Slider"), num: document.getElementById("t0Num"), decimals: 2 },
+    d:  { slider: document.getElementById("dSlider"),  num: document.getElementById("dNum"),  decimals: 4 }
+  };
+
+  const showResidualsEl = document.getElementById("showResiduals");
+  const autoFitBtn      = document.getElementById("autoFitBtn");
+  const resetBtn        = document.getElementById("resetBtn");
+  const rmseText        = document.getElementById("rmseText");
+  const statusText      = document.getElementById("statusText");
+  const canvas          = document.getElementById("growthCanvas");
+  const ctx             = canvas.getContext("2d");
+
+  function stopAnimation() {
+    if (animTimer !== null) {
+      clearInterval(animTimer);
+      animTimer = null;
+      autoFitBtn.disabled = false;
+    }
+  }
+
+  function setParams(K, r, t0, d) {
+    state.K = K; state.r = r; state.t0 = t0; state.d = d;
+    controls.K.slider.value  = controls.K.num.value  = Number(K.toFixed(controls.K.decimals));
+    controls.r.slider.value  = controls.r.num.value  = Number(r.toFixed(controls.r.decimals));
+    controls.t0.slider.value = controls.t0.num.value = Number(t0.toFixed(controls.t0.decimals));
+    controls.d.slider.value  = controls.d.num.value  = Number(d.toFixed(controls.d.decimals));
+    render();
+  }
+
+  // Bind sliders and numeric boxes
+  Object.entries(controls).forEach(([key, pair]) => {
+    pair.slider.addEventListener("input", () => {
+      stopAnimation();
+      const val = parseFloat(pair.slider.value);
+      if (!isNaN(val)) {
+        state[key] = val;
+        pair.num.value = val;
+        statusText.textContent = "Manual mode: adjust sliders to reduce loss.";
+        render();
+      }
+    });
+    pair.num.addEventListener("input", () => {
+      stopAnimation();
+      const val = parseFloat(pair.num.value);
+      if (!isNaN(val)) {
+        state[key] = val;
+        pair.slider.value = val;
+        statusText.textContent = "Manual mode: adjust sliders to reduce loss.";
+        render();
+      }
+    });
+  });
+
+  showResidualsEl.addEventListener("change", render);
+
+  resetBtn.addEventListener("click", () => {
+    stopAnimation();
+    statusText.textContent = "Reset to starting parameters.";
+    setParams(80, 0.25, 15, 0.01);
+  });
+
+  autoFitBtn.addEventListener("click", () => {
+    if (animTimer !== null) return;
+    const path = computeFitPath(state.K, state.r, state.t0, state.d, 30);
+
+    if (path.length <= 1) {
+      statusText.textContent = "Already at the optimal fit!";
+      return;
+    }
+
+    autoFitBtn.disabled = true;
+    let stepIdx = 1;
+
+    animTimer = setInterval(() => {
+      if (stepIdx < path.length) {
+        const s = path[stepIdx];
+        statusText.textContent = `Optimizing... Iteration ${stepIdx} of ${path.length - 1}`;
+        setParams(s.K, s.r, s.t0, s.d);
+        stepIdx++;
+      } else {
+        stopAnimation();
+        statusText.textContent = `Optimum reached in ${path.length - 1} iterations!`;
+      }
+    }, 280);
+  });
+
+  function render() {
+    const rmse = calcRMSE(state.K, state.r, state.t0, state.d);
+    rmseText.textContent = rmse.toFixed(2);
+    drawPlot();
+  }
+
+  function drawPlot() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.parentElement.getBoundingClientRect();
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const W = rect.width;
+    const H = rect.height;
+    const pad = { top: 46, right: 24, bottom: 48, left: 60 };
+    const plotW = W - pad.left - pad.right;
+    const plotH = H - pad.top - pad.bottom;
+
+    const xMin = 0, xMax = 48;
+    const yMin = 0, yMax = 110;
+
+    const toPxX = (x) => pad.left + ((x - xMin) / (xMax - xMin)) * plotW;
+    const toPxY = (y) => pad.top + plotH - ((y - yMin) / (yMax - yMin)) * plotH;
+
+    ctx.clearRect(0, 0, W, H);
+
+    // Title & Subtitle
+    ctx.fillStyle = "#212529";
+    ctx.font = "700 15px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.textAlign = "left";
+    ctx.fillText("Bacterial Batch Culture (Growth & Death Phases)", pad.left, 18);
+
+    ctx.fillStyle = "#5c636a";
+    ctx.font = "12px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.fillText("Blue line = Model prediction | Red dashed lines = Errors (residuals)", pad.left, 35);
+
+    // Grid lines
+    ctx.strokeStyle = "#e9ecef";
+    ctx.lineWidth = 1;
+    for (let gx = 0; gx <= 48; gx += 8) {
+      const px = toPxX(gx);
+      ctx.beginPath();
+      ctx.moveTo(px, pad.top);
+      ctx.lineTo(px, pad.top + plotH);
+      ctx.stroke();
+    }
+    for (let gy = 0; gy <= 100; gy += 20) {
+      const py = toPxY(gy);
+      ctx.beginPath();
+      ctx.moveTo(pad.left, py);
+      ctx.lineTo(pad.left + plotW, py);
+      ctx.stroke();
+    }
+
+    // L-shaped axes
+    ctx.strokeStyle = "#6c757d";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(pad.left, pad.top);
+    ctx.lineTo(pad.left, pad.top + plotH);
+    ctx.lineTo(pad.left + plotW, pad.top + plotH);
+    ctx.stroke();
+
+    // Tick labels
+    ctx.fillStyle = "#495057";
+    ctx.font = "12px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    for (let gx = 0; gx <= 48; gx += 8) {
+      ctx.fillText(gx.toString(), toPxX(gx), pad.top + plotH + 6);
+    }
+
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (let gy = 0; gy <= 100; gy += 20) {
+      ctx.fillText(gy.toString(), pad.left - 8, toPxY(gy));
+    }
+
+    // Axis labels
+    ctx.fillStyle = "#212529";
+    ctx.font = "600 13px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("Time (hours)", pad.left + plotW / 2, H - 14);
+
+    ctx.save();
+    ctx.translate(16, pad.top + plotH / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillText("Live Cell Density (millions of cells / mL)", 0, 0);
+    ctx.restore();
+
+    // Clip to plot area
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(pad.left, pad.top, plotW, plotH);
+    ctx.clip();
+
+    // Optional residual lines
+    if (showResidualsEl.checked) {
+      ctx.strokeStyle = "rgba(217, 83, 79, 0.65)";
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([4, 4]);
+      for (const pt of bioData) {
+        const yPred = growthDeathPred(pt.t, state.K, state.r, state.t0, state.d);
+        ctx.beginPath();
+        ctx.moveTo(toPxX(pt.t), toPxY(pt.y));
+        ctx.lineTo(toPxX(pt.t), toPxY(yPred));
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+    }
+
+    // Smooth model prediction curve
+    ctx.strokeStyle = "#0275d8";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    const steps = 220;
+    for (let i = 0; i <= steps; i++) {
+      const t = xMin + (i / steps) * (xMax - xMin);
+      const y = growthDeathPred(t, state.K, state.r, state.t0, state.d);
+      const px = toPxX(t);
+      const py = toPxY(y);
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.stroke();
+
+    // Observed data points
+    ctx.fillStyle = "rgba(44, 62, 80, 0.88)";
+    for (const pt of bioData) {
+      ctx.beginPath();
+      ctx.arc(toPxX(pt.t), toPxY(pt.y), 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  window.addEventListener("resize", drawPlot);
+  render();
+</script>
+</body>
+</html>

@@ -1,0 +1,536 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>What is AI: Fit a Linear Function</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --card: #ffffff;
+      --border: #dee2e6;
+      --text: #212529;
+      --muted: #5c636a;
+      --primary: #0d6efd;
+      --primary-hover: #0b5ed7;
+      --accent-bg: #eef5ff;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 14px 24px;
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 1.35rem;
+      font-weight: 600;
+    }
+
+    .container {
+      max-width: 1200px;
+      margin: 20px auto;
+      padding: 0 16px;
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 20px;
+      align-items: start;
+    }
+
+    @media (max-width: 850px) {
+      .container { grid-template-columns: 1fr; }
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 18px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+
+    .sidebar-intro {
+      margin-top: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .control-group {
+      margin-bottom: 18px;
+    }
+
+    .control-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+      font-weight: 600;
+      font-size: 0.92rem;
+    }
+
+    .control-inputs {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+
+    input[type="range"] {
+      flex: 1;
+      accent-color: var(--primary);
+      cursor: pointer;
+    }
+
+    input[type="number"] {
+      width: 78px;
+      padding: 5px 7px;
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      font-size: 0.9rem;
+      text-align: right;
+    }
+
+    .btn-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    button {
+      padding: 9px 14px;
+      border-radius: 6px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: background 0.15s ease;
+    }
+
+    .btn-primary {
+      flex: 2;
+      background: var(--primary);
+      color: #fff;
+    }
+
+    .btn-primary:hover { background: var(--primary-hover); }
+
+    .btn-secondary {
+      flex: 1;
+      background: #f8f9fa;
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .btn-secondary:hover { background: #e9ecef; }
+
+    .csv-loader {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .csv-loader input[type="file"] {
+      margin-top: 6px;
+      width: 100%;
+      font-size: 0.82rem;
+    }
+
+    .main-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .card-header {
+      font-weight: 600;
+      font-size: 1rem;
+      padding-bottom: 10px;
+      margin-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .canvas-wrap {
+      width: 100%;
+      height: 400px;
+      position: relative;
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .card-footer {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.92rem;
+      color: var(--text);
+    }
+
+    .value-box {
+      background: var(--primary);
+      color: #ffffff;
+      border-radius: 8px;
+      padding: 16px 20px;
+    }
+
+    .value-box-title {
+      font-size: 0.9rem;
+      opacity: 0.9;
+      margin-bottom: 4px;
+    }
+
+    .value-box-value {
+      font-size: 1.55rem;
+      font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>What is AI: Fit a linear function</h1>
+</header>
+
+<div class="container">
+  <!-- Sidebar Controls -->
+  <aside class="panel">
+    <p class="sidebar-intro">Move sliders to learn the pattern between BSA concentration and absorbance.</p>
+
+    <div class="control-group">
+      <div class="control-header">
+        <label for="mSlider">Gradient (m)</label>
+      </div>
+      <div class="control-inputs">
+        <input id="mSlider" type="range" min="0" max="0.1" step="0.001" value="0" />
+        <input id="mNum" type="number" min="0" max="0.1" step="0.001" value="0" />
+      </div>
+    </div>
+
+    <div class="control-group">
+      <div class="control-header">
+        <label for="cSlider">Intercept (c)</label>
+      </div>
+      <div class="control-inputs">
+        <input id="cSlider" type="range" min="-0.2" max="0.2" step="0.001" value="0" />
+        <input id="cNum" type="number" min="-0.2" max="0.2" step="0.001" value="0" />
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button id="predictBtn" class="btn-primary">Predict!</button>
+      <button id="resetBtn" class="btn-secondary">Reset</button>
+    </div>
+
+    <div class="csv-loader">
+      <label for="csvFile">Optional: load <code>ClassSpectrophotometryData.csv</code></label>
+      <input id="csvFile" type="file" accept=".csv" />
+    </div>
+  </aside>
+
+  <!-- Main Visualization & Prediction -->
+  <main class="main-stack">
+    <div class="panel">
+      <div class="card-header">Absorbance of standard solutions</div>
+      <div class="canvas-wrap">
+        <canvas id="plotCanvas"></canvas>
+      </div>
+      <div class="card-footer" id="errorText">
+        Equation is y = 0 * x + 0. Error (SSE) is 2.6815
+      </div>
+    </div>
+
+    <div class="value-box">
+      <div class="value-box-title">Predicted concentration in Sample A</div>
+      <div class="value-box-value" id="predictionValue">Press 'Predict!' to predict sample A concentration</div>
+    </div>
+  </main>
+</div>
+
+<script>
+  // Built-in BSA spectrophotometry standard dataset (matches ClassSpectrophotometryData structure)
+  let standardData = [
+    { x: 0.05, y: 0.018 }, { x: 0.12, y: 0.029 }, { x: 0.08, y: 0.022 }, { x: 0.16, y: 0.031 },
+    { x: 1.04, y: 0.074 }, { x: 1.15, y: 0.086 }, { x: 0.98, y: 0.068 }, { x: 1.19, y: 0.081 },
+    { x: 2.08, y: 0.132 }, { x: 2.16, y: 0.125 }, { x: 1.97, y: 0.141 }, { x: 2.11, y: 0.136 },
+    { x: 4.06, y: 0.231 }, { x: 4.18, y: 0.245 }, { x: 3.96, y: 0.224 }, { x: 4.12, y: 0.238 },
+    { x: 6.09, y: 0.338 }, { x: 5.95, y: 0.326 }, { x: 6.17, y: 0.351 }, { x: 6.04, y: 0.342 },
+    { x: 8.11, y: 0.442 }, { x: 7.98, y: 0.429 }, { x: 8.18, y: 0.456 }, { x: 8.05, y: 0.437 },
+    { x: 9.85, y: 0.531 }, { x: 9.72, y: 0.519 }, { x: 9.92, y: 0.544 }, { x: 9.65, y: 0.525 }
+  ];
+  let sampleAAbs = 0.312; // Mean absorbance of unknown Sample A
+
+  // State
+  let m = 0;
+  let c = 0;
+  let showPrediction = false;
+
+  // Elements
+  const mSlider = document.getElementById("mSlider");
+  const mNum    = document.getElementById("mNum");
+  const cSlider = document.getElementById("cSlider");
+  const cNum    = document.getElementById("cNum");
+  const predictBtn = document.getElementById("predictBtn");
+  const resetBtn   = document.getElementById("resetBtn");
+  const csvFile    = document.getElementById("csvFile");
+  const errorText  = document.getElementById("errorText");
+  const predictionValue = document.getElementById("predictionValue");
+  const canvas = document.getElementById("plotCanvas");
+  const ctx = canvas.getContext("2d");
+
+  // Sync slider and numeric inputs
+  function bindControl(slider, numInput, setter) {
+    slider.addEventListener("input", () => {
+      const val = parseFloat(slider.value);
+      if (!isNaN(val)) {
+        numInput.value = val;
+        setter(val);
+        updateView();
+      }
+    });
+    numInput.addEventListener("input", () => {
+      const val = parseFloat(numInput.value);
+      if (!isNaN(val)) {
+        slider.value = val;
+        setter(val);
+        updateView();
+      }
+    });
+  }
+
+  bindControl(mSlider, mNum, (val) => { m = val; });
+  bindControl(cSlider, cNum, (val) => { c = val; });
+
+  predictBtn.addEventListener("click", () => {
+    showPrediction = true;
+    updateView();
+  });
+
+  resetBtn.addEventListener("click", () => {
+    m = 0;
+    c = 0;
+    showPrediction = false;
+    mSlider.value = mNum.value = 0;
+    cSlider.value = cNum.value = 0;
+    updateView();
+  });
+
+  // Optional wide-format CSV loader matching ClassSpectrophotometryData.csv
+  csvFile.addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (evt) => {
+      const lines = evt.target.result.trim().split(/\r?\n/);
+      if (lines.length < 2) return;
+      const headers = lines[0].split(",").map(h => h.replace(/^"|"$/g, "").replace(/^X/, "").trim());
+      const newStandards = [];
+      const sampleAVals = [];
+
+      // Deterministic PRNG for reproducible jitter
+      let seed = 42;
+      const randNorm = () => {
+        seed = (seed * 1664525 + 1013904223) % 4294967296;
+        const u1 = Math.max(seed / 4294967296, 1e-7);
+        seed = (seed * 1664525 + 1013904223) % 4294967296;
+        const u2 = seed / 4294967296;
+        return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+      };
+
+      for (let r = 1; r < lines.length; r++) {
+        const cols = lines[r].split(",");
+        headers.forEach((colName, idx) => {
+          const val = parseFloat(cols[idx]);
+          if (isNaN(val)) return;
+          if (colName === "A") {
+            sampleAVals.push(val);
+          } else if (colName !== "B") {
+            const conc = parseFloat(colName);
+            if (!isNaN(conc)) {
+              newStandards.push({ x: conc + 0.1 + 0.1 * randNorm(), y: val });
+            }
+          }
+        });
+      }
+
+      if (newStandards.length > 0) {
+        standardData = newStandards;
+        if (sampleAVals.length > 0) {
+          sampleAAbs = sampleAVals.reduce((a, b) => a + b, 0) / sampleAVals.length;
+        }
+        updateView();
+      }
+    };
+    reader.readAsText(file);
+  });
+
+  function computeSSE() {
+    let sse = 0;
+    for (const pt of standardData) {
+      const diff = (m * pt.x + c) - pt.y;
+      sse += diff * diff;
+    }
+    return sse;
+  }
+
+  function updateView() {
+    const sse = computeSSE();
+    errorText.textContent = `Equation is y = ${m} * x + ${c}. Error (SSE) is ${sse.toPrecision(5)}`;
+
+    if (!showPrediction) {
+      predictionValue.textContent = "Press 'Predict!' to predict sample A concentration";
+    } else if (m === 0) {
+      predictionValue.textContent = "Set gradient > 0 to predict";
+    } else {
+      const predConc = (sampleAAbs - c) / m;
+      predictionValue.textContent = `${predConc.toFixed(3)} mg/mL`;
+    }
+
+    drawPlot();
+  }
+
+  function drawPlot() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.parentElement.getBoundingClientRect();
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const W = rect.width;
+    const H = rect.height;
+    const pad = { top: 16, right: 24, bottom: 48, left: 60 };
+    const plotW = W - pad.left - pad.right;
+    const plotH = H - pad.top - pad.bottom;
+
+    const xMin = 0, xMax = 10;
+    const yMin = 0, yMax = 0.6;
+
+    const toPxX = (x) => pad.left + ((x - xMin) / (xMax - xMin)) * plotW;
+    const toPxY = (y) => pad.top + plotH - ((y - yMin) / (yMax - yMin)) * plotH;
+
+    ctx.clearRect(0, 0, W, H);
+
+    // Grid lines
+    ctx.strokeStyle = "#e9ecef";
+    ctx.lineWidth = 1;
+    for (let gx = 0; gx <= 10; gx += 2) {
+      const px = toPxX(gx);
+      ctx.beginPath();
+      ctx.moveTo(px, pad.top);
+      ctx.lineTo(px, pad.top + plotH);
+      ctx.stroke();
+    }
+    for (let gy = 0; gy <= 0.6001; gy += 0.1) {
+      const py = toPxY(gy);
+      ctx.beginPath();
+      ctx.moveTo(pad.left, py);
+      ctx.lineTo(pad.left + plotW, py);
+      ctx.stroke();
+    }
+
+    // Plot border
+    ctx.strokeStyle = "#adb5bd";
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(pad.left, pad.top, plotW, plotH);
+
+    // Tick labels
+    ctx.fillStyle = "#495057";
+    ctx.font = "12px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "top";
+    for (let gx = 0; gx <= 10; gx += 2) {
+      ctx.fillText(gx.toString(), toPxX(gx), pad.top + plotH + 6);
+    }
+
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (let gy = 0; gy <= 0.6001; gy += 0.1) {
+      ctx.fillText(gy.toFixed(1), pad.left - 8, toPxY(gy));
+    }
+
+    // Axis titles
+    ctx.fillStyle = "#212529";
+    ctx.font = "600 13px -apple-system, BlinkMacSystemFont, sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("Concentration of BSA", pad.left + plotW / 2, H - 14);
+
+    ctx.save();
+    ctx.translate(16, pad.top + plotH / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillText("Absorbance", 0, 0);
+    ctx.restore();
+
+    // Clip to plot box for lines & points
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(pad.left, pad.top, plotW, plotH);
+    ctx.clip();
+
+    // Linear fit line: y = m*x + c
+    ctx.strokeStyle = "#212529";
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 5]);
+    ctx.beginPath();
+    ctx.moveTo(toPxX(xMin), toPxY(m * xMin + c));
+    ctx.lineTo(toPxX(xMax), toPxY(m * xMax + c));
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Prediction lines when Predict! is active
+    if (showPrediction && m !== 0) {
+      const predX = (sampleAAbs - c) / m;
+      ctx.strokeStyle = "#0d6efd";
+      ctx.lineWidth = 1.8;
+      ctx.setLineDash([3, 4]);
+
+      // Horizontal absorbance line
+      ctx.beginPath();
+      ctx.moveTo(toPxX(xMin), toPxY(sampleAAbs));
+      ctx.lineTo(toPxX(predX), toPxY(sampleAAbs));
+      ctx.stroke();
+
+      // Vertical concentration drop line
+      ctx.beginPath();
+      ctx.moveTo(toPxX(predX), toPxY(sampleAAbs));
+      ctx.lineTo(toPxX(predX), toPxY(yMin));
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Intersection dot
+      ctx.fillStyle = "#0d6efd";
+      ctx.beginPath();
+      ctx.arc(toPxX(predX), toPxY(sampleAAbs), 4.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Standard data scatter points
+    ctx.fillStyle = "#212529";
+    for (const pt of standardData) {
+      ctx.beginPath();
+      ctx.arc(toPxX(pt.x), toPxY(pt.y), 3.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  window.addEventListener("resize", drawPlot);
+  updateView();
+</script>
+</body>
+</html>
